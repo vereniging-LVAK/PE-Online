@@ -10,7 +10,7 @@ use PeOnline\Exceptions\ValidationException;
  * PE-online API Client for Attendance Management
  *
  * Supports the classic
- * PE-online ASMX webservice (XML/SOAP) via submitAttendanceXml.
+ * PE-online ASMX webservice (XML/SOAP) via submitAttendanceXml or submitAttendancesXml.
  */
 class PeOnlineClient
 {
@@ -48,9 +48,42 @@ class PeOnlineClient
      */
     public function submitAttendanceXml( AttendanceRequest $request ): array 
     {
+        return $this->submitAttendanceGroup([$request]);
+    }
 
-        // Build the Entry XML (single Attendance). Use DOMDocument to ensure valid XML.
-        $entryXml = $this->buildEntryXml($request, $this->userId, $this->userKey);
+    /**
+     * Submit multiple attendances, grouping them into one request per orgID.
+     *
+     * Returns the parsed response for each orgID, keyed by orgID.
+     *
+     * @param AttendanceRequest[] $requests
+     * @return array<int, array>
+     */
+    public function submitAttendancesXml(array $requests): array
+    {
+        if ($requests === []) {
+            throw new \InvalidArgumentException('At least one attendance request is required');
+        }
+
+        $groups = [];
+        foreach ($requests as $request) {
+            if (!($request instanceof AttendanceRequest)) {
+                throw new \InvalidArgumentException('Every item must be an AttendanceRequest');
+            }
+            $groups[$request->getOrgID()][] = $request;
+        }
+
+        $results = [];
+        foreach ($groups as $orgID => $group) {
+            $results[$orgID] = $this->submitAttendanceGroup($group);
+        }
+
+        return $results;
+    }
+
+    private function submitAttendanceGroup(array $requests): array
+    {
+        $entryXml = $this->buildEntryXml($requests, $this->userId, $this->userKey);
 
         try {
             $response = $this->httpClient->post($this->baseUrl, [
@@ -71,7 +104,7 @@ class PeOnlineClient
     /**
      * Build the <Entry> XML according to the documentation.
      */
-    private function buildEntryXml(AttendanceRequest $request, string $userId, string $userKey): string
+    private function buildEntryXml(array $requests, string $userId, string $userKey): string
     {
         $doc = new \DOMDocument('1.0', 'utf-8');
         $doc->formatOutput = false;
@@ -85,13 +118,24 @@ class PeOnlineClient
         $settings->appendChild($doc->createElement('userID', $userId));
         $settings->appendChild($doc->createElement('userRole', 'EDU'));
         $settings->appendChild($doc->createElement('userKey', $userKey));
-        $settings->appendChild($doc->createElement('orgID', (string)$request->getOrgID()));
+        $settings->appendChild($doc->createElement('orgID', (string)$requests[0]->getOrgID()));
         $settings->appendChild($doc->createElement('settingOutput', '1'));
         $settings->appendChild($doc->createElement('emailOutput', ''));
         $settings->appendChild($doc->createElement('languageID', '1'));
         $settings->appendChild($doc->createElement('defaultLanguageID', '1'));
 
-        // Attendance element
+        foreach ($requests as $request) {
+            $this->appendAttendanceXml($doc, $entry, $request);
+        }
+
+        return $doc->saveXML();
+    }
+
+    private function appendAttendanceXml(
+        \DOMDocument $doc,
+        \DOMElement $entry,
+        AttendanceRequest $request
+    ): void {
         $attendance = $doc->createElement('Attendance');
         $entry->appendChild($attendance);
 
@@ -130,8 +174,6 @@ class PeOnlineClient
             }
             $attendance->appendChild($doc->createElement('endDate', $endDate));
         }
-
-        return $doc->saveXML();
     }
 
     /**
