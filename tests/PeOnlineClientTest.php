@@ -23,7 +23,7 @@ class PeOnlineClientTest extends TestCase
         $handler = HandlerStack::create($responses);
         $handler->push(Middleware::history($history));
 
-        $client = new PeOnlineClient('https://example.test', 'user', 'key');
+        $client = new PeOnlineClient('https://example.test', '123', '456');
         $httpClient = new \ReflectionProperty(PeOnlineClient::class, 'httpClient');
         $httpClient->setAccessible(true);
         $httpClient->setValue($client, new Client(['handler' => $handler]));
@@ -50,7 +50,7 @@ class PeOnlineClientTest extends TestCase
 
     public function testBuildEntryXmlIncludesMultipleAttendanceElements(): void
     {
-        $client = new PeOnlineClient('https://example.test', 'user', 'key');
+        $client = new PeOnlineClient('https://example.test', '123', '456');
         $requests = [
             new AttendanceRequest(19, null, 9471, null, null, null, '39054148101', null, 'Module_A'),
             new AttendanceRequest(19, '2008-06-08', 8001, null, null, null, '59059671101'),
