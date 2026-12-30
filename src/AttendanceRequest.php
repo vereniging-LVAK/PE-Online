@@ -59,7 +59,7 @@ class AttendanceRequest
         return $this->externalCourseId;
     }
 
-    public function getPerPersonId(): ?int
+    public function getPePersonId(): ?int
     {
         return $this->pePersonId;
     }
